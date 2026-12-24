@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f5f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
+  <title>Board</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="app.css">
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="js/tg.js">
+  <link rel="modulepreload" href="js/dates.js">
+  <link rel="modulepreload" href="js/state.js">
+  <link rel="modulepreload" href="js/icons.js">
+  <link rel="modulepreload" href="js/api.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/sync.js">
+  <link rel="modulepreload" href="js/rows.js">
+  <link rel="modulepreload" href="js/actions.js">
+  <link rel="modulepreload" href="js/swipe.js">
+  <link rel="modulepreload" href="js/views/today.js">
+  <link rel="modulepreload" href="js/views/tasks.js">
+  <link rel="modulepreload" href="js/views/shared.js">
+  <link rel="modulepreload" href="js/views/library.js">
+  <link rel="modulepreload" href="js/views/brief.js">
+  <script src="js/theme.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js" defer fetchpriority="high"></script>
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-row">
+      <span class="mark" id="mark" aria-hidden="true"></span>
+      <span class="demo-badge" id="demo-badge" hidden>Demo data</span>
+      <div class="appbar-titles">
+        <h1 id="view-title" tabindex="-1">Board</h1>
+        <p id="view-sub" class="appbar-sub"></p>
+      </div>
+      <button type="button" id="sync" class="icon-btn sync" data-act="refresh" aria-label="Refresh"><span data-icon="refresh"></span></button>
+    </div>
+    <p id="offline-notice" class="notice" role="status" hidden></p>
+  </header>
+
+  <main id="views">
+    <section id="view-today" class="view" data-view="today" aria-labelledby="view-title" aria-busy="true">
+      <div class="skeleton" aria-hidden="true">
+        <div class="sk sk-strip"></div>
+        <div class="sk"></div>
+        <div class="sk"></div>
+        <div class="sk"></div>
+      </div>
+    </section>
+    <section id="view-tasks" class="view" data-view="tasks" aria-labelledby="view-title" hidden></section>
+    <section id="view-shared" class="view" data-view="shared" aria-labelledby="view-title" hidden></section>
+    <section id="view-library" class="view" data-view="library" aria-labelledby="view-title" hidden></section>
+    <section id="view-brief" class="view" data-view="brief" aria-labelledby="view-title" hidden></section>
+  </main>
+
+  <button type="button" id="add-btn" class="fab" data-act="add"><span data-icon="plus"></span><span>Add</span></button>
+
+  <nav class="tabbar" aria-label="Main">
+    <button type="button" class="tab" data-act="nav" data-value="today" aria-current="page">
+      <span class="tab-icon"><span class="icon-slot" data-icon="today"></span></span><span>Today</span>
+    </button>
+    <button type="button" class="tab" data-act="nav" data-value="tasks">
+      <span class="tab-icon"><span class="icon-slot" data-icon="tasks"></span><span id="badge-tasks" class="badge" hidden></span></span><span>Tasks</span>
+    </button>
+    <button type="button" class="tab" data-act="nav" data-value="shared">
+      <span class="tab-icon"><span class="icon-slot" data-icon="shared"></span></span><span>Shared</span>
+    </button>
+    <button type="button" class="tab" data-act="nav" data-value="library">
+      <span class="tab-icon"><span class="icon-slot" data-icon="library"></span></span><span>Library</span>
+    </button>
+    <button type="button" class="tab" data-act="nav" data-value="brief">
+      <span class="tab-icon"><span class="icon-slot" data-icon="brief"></span></span><span>Brief</span>
+    </button>
+  </nav>
+
+  <section id="toasts" class="toasts" aria-label="Notifications"></section>
+  <p id="announce" class="visually-hidden" role="status"></p>
+
+  <dialog id="sheet" class="sheet" closedby="any" aria-labelledby="sheet-title">
+    <form id="sheet-form" class="sheet-form" method="dialog">
+      <div class="sheet-head">
+        <h1 id="sheet-title" class="sheet-title">Edit</h1>
+        <button type="submit" class="icon-btn" value="cancel" formnovalidate aria-label="Close"><span data-icon="close"></span></button>
+      </div>
+      <div id="sheet-body" class="sheet-body"></div>
+      <p id="sheet-error" class="form-error" role="alert" hidden></p>
+      <div id="sheet-foot" class="sheet-foot"></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h1 id="confirm-title" class="sheet-title">Delete?</h1>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="submit" value="yes" class="btn btn-danger">Delete</button>
+        <button type="submit" value="no" class="btn" autofocus>Keep</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js" fetchpriority="high"></script>
+</body>
+</html>

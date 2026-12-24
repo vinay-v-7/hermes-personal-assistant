@@ -1,0 +1,45 @@
+# Example assistant.toml. The real file lives in the Hermes home and is written by setup.
+# Names and places here are made up.
+
+[general]
+language = "en"
+country = "US"
+city = "Riverton"
+currency = "USD"
+
+[[people]]
+slug = "person1"
+name = "Alex"
+address = "Alex"
+bot_name = "Echo"
+timezone = "America/New_York"
+writing = ["linkedin_post", "linkedin_article"]
+digest_sections = ["articles", "news", "videos", "jobs", "fellowships"]
+
+[[people]]
+slug = "person2"
+name = "Sam"
+address = "Sam"
+bot_name = "Nova"
+timezone = "Europe/Berlin"
+writing = ["linkedin_post", "medium"]
+digest_sections = ["articles", "news", "videos", "instagram", "events"]
+
+[people.events]
+audience = "software engineers"
+max_price = 500
+
+# Research and writing. "claude" uses Claude Code; "none" answers "not set up yet".
+[overflow]
+helper = "claude"
+# Polish pass: "claude", "cursor" or "none" (the draft is then marked "not polished").
+polish = "claude"
+# Model names. Empty means the tool's own default. Setup fills these in.
+collect_model = "claude-haiku-5-5"
+write_model = ""
+polish_model = ""
+
+# Brain guard. free_only: model IDs end in :free or run on a local endpoint.
+[brain]
+policy = "free_only"
+providers = ["openrouter"]

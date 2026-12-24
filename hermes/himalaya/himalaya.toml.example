@@ -1,0 +1,29 @@
+# Example Himalaya config. Setup writes the real one per person from settings.
+# The app password is read at run time by print_env.py. It is never stored in this file.
+
+[accounts.personal]
+default = true
+email = "personal-address-from-setup"
+backend.type = "imap"
+backend.host = "imap.gmail.com"
+backend.port = 993
+backend.encryption.type = "tls"
+backend.login = "personal-address-from-setup"
+backend.auth.type = "password"
+backend.auth.cmd = "python scripts/print_env.py GMAIL_APP_PASSWORD"
+
+[accounts.personal.folder.alias]
+drafts = "[Gmail]/Drafts"
+
+[accounts.professional]
+email = "professional-address-from-setup"
+backend.type = "imap"
+backend.host = "imap.gmail.com"
+backend.port = 993
+backend.encryption.type = "tls"
+backend.login = "professional-address-from-setup"
+backend.auth.type = "password"
+backend.auth.cmd = "python scripts/print_env.py GMAIL_PROFESSIONAL_APP_PASSWORD"
+
+[accounts.professional.folder.alias]
+drafts = "[Gmail]/Drafts"

@@ -1,0 +1,28 @@
+# Commands the assistant must never run directly. One glob per line.
+# Matched with fnmatch on the lower-cased command and on each part split at && || ; |.
+# Source: approvals.deny in the private setup. Read by apply_config, the template tests and test_deny_globs.
+*--dangerously-skip-permissions*
+*--yolo*
+*--force*
+claude
+claude *
+*claude.exe*
+*claude.cmd*
+*claude.ps1*
+*/claude *
+*/[ck] claude *
+*@anthropic-ai/claude-code*
+agent
+agent *
+*agent.exe*
+*agent.cmd*
+*agent.ps1*
+*/agent *
+*/[ck] agent *
+cursor-agent
+cursor-agent *
+*/cursor-agent *
+*smtp*
+*sendmail*
+*message send*
+*template send*

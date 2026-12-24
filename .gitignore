@@ -1,0 +1,36 @@
+# Secrets and personal settings
+.env*
+!.env.example
+assistant.toml
+himalaya.toml
+client_secret*.json
+token*.json
+setup-state.json
+
+# Runtime data
+*.log
+*.db
+*.sqlite
+*.sqlite3
+data/
+.browser/
+cv/*.pdf
+cv/sources/
+cv/master.md
+cv/layout.yml
+config/profile.yml
+feedback/
+
+# Images are kept out, except screenshots added on purpose
+*.png
+*.jpg
+*.jpeg
+!docs/images/
+!docs/images/**
+
+# Tools
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
