@@ -1,6 +1,6 @@
 """Resolve the Hermes profile from a script's own path.
 
-The model never passes a profile name. Live layout after sync-hermes.ps1:
+The model never passes a profile name. Live layout after the sync step:
 
     %LOCALAPPDATA%\\hermes\\profiles\\<name>\\scripts\\mailtool.py
 """
