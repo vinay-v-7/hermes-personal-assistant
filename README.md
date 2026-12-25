@@ -93,6 +93,7 @@ See [docs/testing.md](docs/testing.md) for the manual checks.
 MIT licence, see [LICENSE](LICENSE). Third-party material is listed in [NOTICE.md](NOTICE.md). The LinkedIn skills are from sergebulaev/linkedin-skills (MIT).
 
 <!-- companion:start -->
+Companion project: [remote-job-autopilot](https://github.com/vinay-v-7/remote-job-autopilot). Finds remote jobs, tailors a fact-checked CV and applies only after you approve.
 <!-- companion:end -->
 
 ## Images
