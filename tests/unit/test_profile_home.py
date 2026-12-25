@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from lib.profile import hermes_home
@@ -18,7 +19,11 @@ def test_hermes_home_plain_override_unchanged(tmp_path, monkeypatch):
     assert hermes_home() == home
 
 
-def test_hermes_home_defaults_to_localappdata(tmp_path, monkeypatch):
+def test_hermes_home_default_location_follows_the_system(tmp_path, monkeypatch):
+    # Windows: %LOCALAPPDATA%\hermes. Other systems: ~/.hermes. Home is a temp folder here.
     monkeypatch.delenv("HERMES_HOME", raising=False)
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert hermes_home() == Path(tmp_path) / "hermes"
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    expected = tmp_path / "local" / "hermes" if os.name == "nt" else tmp_path / ".hermes"
+    assert hermes_home() == expected
