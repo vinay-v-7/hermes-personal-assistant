@@ -8,7 +8,7 @@ F1-F10 are the original long-form thought-leadership set. F11-F16 were validated
 
 **Founder angles:** for founder-specific *territory* (what to write about, not just how to shape it), pair these formulas with `founder-topics.md`. F17-F20 were built alongside that library and several founder angles call them by name.
 
-**2026 reach notes (audit of Sep 2026, Linear CCC-718).** Every formula below carries a short "2026 reach note". The reference engagement numbers are unchanged; the notes say what the 2026 feed does to the *device* the formula leans on. Evidence tiers, cited inline:
+**2026 reach notes (audit of Sep 2026).** Every formula below carries a short "2026 reach note". The reference engagement numbers are unchanged; the notes say what the 2026 feed does to the *device* the formula leans on. Evidence tiers, cited inline:
 
 - **[vendor]** MagicPost: 1.2M-post cross-sectional study and a 287k-post within-author study (2026). Vendor data from a proprietary AI-score; directionally useful, not platform ground truth. All MagicPost percentages below are vendor data, proprietary AI-score.
 - **[crowd]** AuthoredUp, 3M posts, Mar 2025-Feb 2026. Analytics-tool aggregate, not a platform statement.
