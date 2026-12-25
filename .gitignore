@@ -19,7 +19,7 @@ cv/sources/
 cv/master.md
 cv/layout.yml
 config/profile.yml
-feedback/
+/feedback/
 
 # Images are kept out, except screenshots added on purpose
 *.png
