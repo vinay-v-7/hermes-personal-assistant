@@ -1,4 +1,4 @@
-"""Brain model guard: free models by default, a second policy for paid ones (REF 6.7).
+"""Brain model guard: free models by default, a second policy for paid ones .
 
 free_only (default): model IDs end in :free, or the provider is a local endpoint
     on localhost or 127.0.0.1.

@@ -1,6 +1,6 @@
 # Commands the assistant must never run directly. One glob per line.
 # Matched with fnmatch on the lower-cased command and on each part split at && || ; |.
-# Source: approvals.deny in the private setup. Read by apply_config, the template tests and test_deny_globs.
+# Read by apply_config, the template tests and test_deny_globs. Keep them in step with this file.
 *--dangerously-skip-permissions*
 *--yolo*
 *--force*
