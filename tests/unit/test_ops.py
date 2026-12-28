@@ -240,6 +240,7 @@ def test_budget_follows_a_small_model_and_the_persons_own_number(tmp_path, monke
     assert keeper_values(apply_config.build_commands("h"))["context_keeper.budgets.default.working"] == "49152"
     path = tmp_path / "assistant.toml"
     path.write_text(path.read_text(encoding="utf-8").replace("enabled = true", "enabled = true\nworking_tokens = 30000"), encoding="utf-8")
+    monkeypatch.setattr(common.settings, "_cache", None)  # two writes can share one file time
     assert keeper_values(apply_config.build_commands("h"))["context_keeper.budgets.default.working"] == "30000"
 
 
