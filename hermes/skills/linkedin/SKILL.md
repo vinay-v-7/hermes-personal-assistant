@@ -53,6 +53,15 @@ Format aliases: `post` → LinkedIn post, `article` / `blog` → LinkedIn articl
 
 **Medium needs `medium` in the person's writing list in settings.** Without it, any Medium request replies exactly: `Medium is not set up yet for this profile.`
 
+### Progress check
+
+For a general progress check (for example, "where are we on my articles?"), look at saved docs and writing jobs before answering:
+
+1. Run `python ../scripts/docdesk.py list --limit 100`. Report article-length documents (`kind` `article`) separately from short posts (`post-draft`), and leave `research` and `unslop` records out of the piece count. Take the saved state and last update from the returned records.
+2. Run `python ../scripts/overflow.py status --brief` and use only the `article` and `post-draft` jobs. `--brief` leaves out the prompts. Never paste the raw output into the chat.
+3. Treat `docdesk.py list` as the source for what is saved. A failed job can sit beside a saved draft, so report both. A draft is not finalized or posted. Posting reminders and tasks are created only at finalize, and nothing posts by itself.
+4. If asked to show a saved piece, use `docdesk.py show`. Never use a summary instead. If asked how one job is going, run `python ../scripts/overflow.py status --brief --job <id>` and report its state.
+
 ## Draft and research routing
 
 Writing and research always go through overflow. Do not run `claude` or `agent` yourself.

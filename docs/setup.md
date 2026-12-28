@@ -17,7 +17,7 @@ python setup_assistant.py
 
 Useful options:
 - `--status` lists what is done.
-- `--section NAME` repeats one section. Names: check, people, voice, brain, telegram, mail, calendar, overflow, board, schedules, finish.
+- `--section NAME` repeats one section. Names: check, people, voice, brain, telegram, mail, calendar, overflow, context, board, schedules, finish.
 - `--dry-run` shows what would change. It writes nothing and runs no commands.
 - `--uninstall` removes the board services and scheduled jobs. Your data, keys and settings stay.
 
@@ -34,6 +34,7 @@ If a section stops, run `python setup_assistant.py` again. Finished sections are
 | mail | Zero, one or two Gmail accounts with app passwords (hidden) | Each profile's `.env` and `himalaya.toml` |
 | calendar | Your own Google OAuth client file, then one browser sign-in per account | The token file in each profile's `google` folder |
 | overflow | Research helper, editing pass, and models (tested with a short question) | `assistant.toml` only |
+| context | Whether to save and clear quiet chats, who writes the notes (Claude Code, Cursor, Antigravity, another tool, a model, or none), the model, and a budget. Off by default | `assistant.toml` only. The finish section copies the plugin |
 | board | Starts each board at sign-in and runs `tailscale serve` | Service files for your system |
 | schedules | Shows the times, lets you change them, then creates the jobs | Hermes scheduled jobs |
 | finish | Copies skills and settings into each profile and applies Hermes settings | Each profile's files |
@@ -59,6 +60,7 @@ If a section stops, run `python setup_assistant.py` again. Finished sections are
 | The model did not answer | Check your connection. Try a different model from the same provider |
 | Could not sign in with that address and password | Use a Gmail app password, not your normal password. 2-Step Verification must be on |
 | That file does not look like a Google OAuth client file | Download the Desktop app client JSON again from Google Cloud |
+| It did not write a usable note | Sign in to that tool in a terminal, check the model name, then run the context section again |
 | Tailscale is needed | Install Tailscale on this computer and your phone, and sign in on both |
 
 ## After setup
@@ -71,5 +73,6 @@ These steps depend on the real services and computers. Setup tests use fake comm
 - `tailscale serve` publishing the board, and the board opening on a phone.
 - Google Calendar sign-in.
 - Claude Code and Cursor commands, their sign-in checks and model names.
+- The context keeper: its card and buttons on a phone, and each note writer on a real account.
 - Context size of each model, against the provider's catalogue.
 - Scheduled jobs running at the set times.

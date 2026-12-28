@@ -173,3 +173,72 @@ def test_context_under_64k_is_refused_under_both_policies():
 def test_unknown_policy_is_refused():
     with pytest.raises(FreeModelError, match="unknown brain policy"):
         check_config({}, policy="anything_goes")
+
+
+# ---------- side tasks, OpenRouter failover and the note writer ----------
+
+def _routed(**provider):
+    entry = {"api": "https://openrouter.ai/api/v1", "default_model": "a/b:free",
+             "extra_body": {"models": ["c/d:free"]}}
+    entry.update(provider)
+    return {"providers": {"openrouter-free": entry},
+            "auxiliary": {"background_review": {"provider": "custom:openrouter-free", "model": "a/b:free"}}}
+
+
+def test_auxiliary_providers_and_models_are_checked():
+    errors = check_config({"auxiliary": {"compression": {"provider": "anthropic", "model": "claude-haiku-5-5"}}})
+    assert "provider is not allowed: anthropic" in errors
+    assert "model is not :free: claude-haiku-5-5" in errors
+
+
+def test_auxiliary_fallback_chain_is_checked():
+    chain = [{"provider": "nous", "model": "c/d:free"}, {"provider": "openrouter", "model": "c/paid"}]
+    errors = check_config({"auxiliary": {"title_generation": {
+        "provider": "openrouter", "model": "a/b:free", "fallback_chain": chain}}})
+    assert errors == ["provider is not allowed: nous", "model is not :free: c/paid"]
+
+
+def test_auxiliary_may_use_the_main_model():
+    for word in ("auto", "main"):
+        assert check_config({"auxiliary": {"vision": {"provider": word}}}) == []
+
+
+def test_auxiliary_on_a_local_model_is_free():
+    cfg = {
+        "model": {"default": "llama-local", "provider": "custom:local"},
+        "providers": {"local": {"api": "http://localhost:11434/v1"}},
+        "auxiliary": {"compression": {"provider": "main", "model": "small-local"},
+                      "vision": {"provider": "custom:local", "model": "other-local"}},
+    }
+    assert check_config(cfg, providers=("custom:local",)) == []
+
+
+def test_openrouter_failover_list_is_checked():
+    assert check_config(_routed()) == []
+    assert check_config(_routed(extra_body={"models": ["c/d:free", "c/paid"]})) == ["model is not :free: c/paid"]
+    as_text = check_config(_routed(extra_body={"models": '["c/paid"]'}))
+    assert as_text == ["provider openrouter-free: extra_body.models must be a list"]
+
+
+@pytest.mark.parametrize("api", [
+    "https://example.com/v1", "http://openrouter.ai/api/v1", "https://openrouter.ai.example.com/v1",
+    "https://openrouter.ai@example.com/v1", "",
+])
+def test_the_routed_provider_must_really_be_openrouter(api):
+    assert check_config(_routed(api=api)) == ["provider openrouter-free must point at OpenRouter"]
+
+
+def test_the_routed_provider_must_be_declared_and_needs_openrouter_allowed():
+    undeclared = {"auxiliary": {"background_review": {"provider": "custom:openrouter-free", "model": "a/b:free"}}}
+    assert check_config(undeclared) == ["provider openrouter-free must point at OpenRouter"]
+    assert any("not allowed" in e for e in check_config(_routed(), providers=("gateway",)))
+
+
+def test_note_writer_model_is_checked_only_when_hermes_makes_the_call():
+    base = {"model": {"default": "a:free", "provider": "openrouter"}}
+    tool = {**base, "context_keeper": {"writer": "claude", "writer_model": "claude-haiku-5-5", "backup_model": "default"}}
+    assert check_config(tool) == []
+    paid = {**base, "context_keeper": {"writer": "none", "backup_writer": "model", "backup_model": "vendor/paid"}}
+    assert check_config(paid) == ["model is not :free: vendor/paid"]
+    own = {**base, "context_keeper": {"writer": "model", "writer_model": "default"}}
+    assert check_config(own) == []

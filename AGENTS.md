@@ -12,7 +12,7 @@
 - `scripts/runtime/lib/`: shared modules, including `settings.py` (reads `assistant.toml`) and `clock.py` (time zones).
 - `scripts/ops/`: admin scripts (sync, config, schedules, mail repair, services, board service, healthcheck, calendar login).
 - `scripts/setup/`: the setup flow, one module per concern, sections in `sections.py`.
-- `hermes/`: skills, the SOUL template, the deny list (`deny-globs.txt`) and the himalaya example.
+- `hermes/`: skills, plugins, the SOUL template, the deny list (`deny-globs.txt`) and the himalaya example.
 - `tests/unit/`: all tests. They use temp folders and fake commands.
 
 ## Hard rules

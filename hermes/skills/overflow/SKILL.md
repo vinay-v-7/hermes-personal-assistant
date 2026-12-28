@@ -39,7 +39,10 @@ python ../scripts/overflow.py submit --tool claude --kind research --prompt-file
 python ../scripts/overflow.py submit --tool cursor --prompt-file overflow/prompt.txt --workspace "<a folder listed in overflow_allowlist.txt>"
 python ../scripts/overflow.py status
 python ../scripts/overflow.py status --job JOB_ID
+python ../scripts/overflow.py status --brief
 ```
+
+`--brief` leaves out the prompts. Use it when you only need the state. Never run `compact`: the context keeper runs it by itself when a chat is saved.
 
 Do not pass `--lane`. The scrape lane is only created by `digest.py`.
 

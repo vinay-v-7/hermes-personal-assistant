@@ -33,9 +33,12 @@ KNOWN_SUBMIT_FLAGS = {
     "--kind",
     "--followup",
     "--meta-file",
+    "--input-file",
+    "--brief",
     "submit",
     "status",
     "worker",
+    "compact",
 }
 WRITING_KINDS = (
     "email-draft",
@@ -402,6 +405,14 @@ def list_jobs(profile: str) -> list[dict[str, Any]]:
         jobs.append(json.loads(path.read_text(encoding="utf-8")))
     jobs.sort(key=lambda j: j.get("queued_at") or "")
     return jobs
+
+
+# Fields that are safe to show in a chat. The prompt and the follow-up text are left out.
+BRIEF_FIELDS = ("id", "kind", "state", "queued_at", "finished_at", "draft_path", "error", "stage2_error")
+
+
+def brief_job(job: dict[str, Any]) -> dict[str, Any]:
+    return {key: job.get(key) for key in BRIEF_FIELDS}
 
 
 def queue_position(profile: str, job_id: str) -> int:

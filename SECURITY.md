@@ -15,7 +15,9 @@ Use GitHub's private vulnerability reporting: open the **Security** tab of this 
 - The board: listens on 127.0.0.1 and is published only through `tailscale serve`, never `tailscale funnel`. Every request must carry a valid Telegram sign-in.
 - The model provider you choose: receives the text of each conversation, including mail text it reads.
 - Claude Code or Cursor, if you turn on overflow: runs with a fixed set of tools, and never with flags that skip permission checks.
+- A note writer, if you turn on the context keeper and choose one: receives the text of a chat, which can include mail text, when the chat is saved or compressed. It is called without a request each time. Claude Code runs with no tools. Cursor, Antigravity and other tools keep some abilities of their own, so text in a mail could try to steer them. They run in an empty temporary folder without the bot token or mail passwords.
 
 ## Known limits
+- Saved chat notes are plain files in each profile's `workspace/conversations/` folder.
 - Two people on one computer share one operating system account. Their files are separate, but this is not a security boundary.
 - The assistant does not run when the computer is asleep or signed out.

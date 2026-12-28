@@ -1,4 +1,5 @@
-"""The setup sections, in order: check, people, voice, brain, telegram, mail, overflow, board, schedules, finish.
+"""The setup sections, in order: check, people, voice, brain, telegram, mail, calendar, overflow,
+context, board, schedules, finish.
 
 Each section returns True when it finished, False when it was skipped or stopped.
 Nothing is written in a dry run. Secrets go straight to a profile's .env and are never printed.
@@ -9,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -24,6 +26,7 @@ import repair_himalaya
 from . import hermes as H
 from . import store
 from .prompt import Prompter
+from lib import note_writer
 from lib import settings
 from lib import soul
 from lib.envfile import parse_env_text
@@ -780,7 +783,161 @@ def _model_tests(ctx: Ctx, models: dict[str, str]) -> bool:
     return True
 
 
-# ---------- 8. board ----------
+# ---------- 8. context keeper ----------
+
+WRITER_CHOICES = [
+    ("none", "No tool: keep a plain extract of the last messages. Nothing leaves this computer"),
+    ("claude", "Claude Code"),
+    ("cursor", "Cursor agent"),
+    ("antigravity", "Google Antigravity (agy)"),
+    ("command", "Another AI tool with a command line"),
+    ("model", "An AI model through Hermes"),
+]
+WRITER_LABEL = {"claude": "Claude Code", "cursor": "Cursor", "antigravity": "Antigravity",
+                "command": "that tool", "model": "that model's provider"}
+NOTE_TEST_CHAT = [
+    {"role": "user", "content": "Help me plan a small garden shed. The budget is 400."},
+    {"role": "assistant", "content": "A 2 by 3 metre shed fits. Pine is the cheapest wood."},
+    {"role": "user", "content": "Pine is fine. Next I need a list of parts."},
+]
+
+
+def _needs_free(ctx: Ctx) -> bool:
+    """True when a typed model ID must end with :free. A model on this computer need not."""
+    brain = ctx.settings.get("brain") or {}
+    return brain.get("policy", "free_only") == "free_only" and "openrouter" in brain.get("providers", ["openrouter"])
+
+
+def _side_models_check(value: str) -> str | None:
+    bad = [v for v in _split(value) if _model_check(True)(v)]
+    return f"Each model ID must end with :free. Check: {', '.join(bad)}" if bad else None
+
+
+def _split_args(text: str) -> list[str]:
+    """Split typed arguments. Quotes group words. On Windows a backslash is part of a path."""
+    return shlex.split(text.replace("\\", "\\\\") if os.name == "nt" else text)
+
+
+def _args_check(value: str) -> str | None:
+    try:
+        args = _split_args(value)
+    except ValueError:
+        return "A quote is not closed."
+    if any(arg.split("=", 1)[0] in settings.UNSAFE_FLAGS for arg in args):
+        return "Flags that skip permission checks are not allowed."
+    return None
+
+
+def _writer_found(name: str, command: list[str]) -> bool:
+    program = {"claude": "claude", "cursor": "agent", "antigravity": "agy"}.get(name)
+    if name == "model":
+        return True
+    return bool(H.which(program or command[0]))
+
+
+def _ask_writer(ctx: Ctx, question: str, skip: str, command: list[str]) -> tuple[str, str, list[str]]:
+    """One writer slot: (writer, model, command). Answers "none" when anything is refused."""
+    options = [(value, label) for value, label in WRITER_CHOICES if value == "none" or value != skip]
+    name = ctx.choose(question, options, "none")
+    if name == "none":
+        return "none", "", command
+    ctx.say(f"Each time a chat is saved or compressed, its text goes to {WRITER_LABEL[name]} without asking you.")
+    ctx.say("That text can include mail the bot read for you. It also counts against your plan or limits there.")
+    if not ctx.confirm("Allow this?", default=False):
+        return "none", "", command
+    if name in ("antigravity", "command"):
+        ctx.say("This setup cannot switch off that tool's own abilities, so text in a mail could try to steer it.")
+        ctx.say("It runs in an empty temporary folder. Pick another writer if you are not sure.")
+        if not ctx.confirm("Use it anyway?", default=False):
+            return "none", "", command
+    if name == "command":
+        program = ctx.ask("Program name (for example gemini)")
+        ctx.say("Type its arguments for one question without a window. {input_file} becomes the file to read,")
+        ctx.say("and {model} the model name. Without {input_file} the text is sent on standard input.")
+        args = ctx.ask("Arguments (optional)", optional=True, check=_args_check)
+        command = [program, *_split_args(args)]
+    if not _writer_found(name, command):
+        ctx.say("That program was not found on this computer, so it is not used. Install it, then run this section again.")
+        return "none", "", command
+    model = ""
+    if name == "model":
+        if ctx.choose("Which model writes the notes?", [("same", "The model the bot already uses"),
+                                                        ("typed", "Type a model ID from the same provider")], "same") == "typed":
+            model = ctx.ask("Model ID for notes", check=_model_check(_needs_free(ctx)))
+        ctx.say("Checked on first use: Hermes makes this call, so setup cannot test it.")
+    elif name != "command" or any("{model}" in arg for arg in command):
+        model = pick_model(ctx, "saved notes", "claude-haiku-5-5" if name == "claude" else "", "")
+        if not model and name == "command":
+            model = ctx.ask("Model name for saved notes", check=lambda v: None if MODEL_RE.match(v) else "That is not a valid model name.")
+    return name, model, command
+
+
+def _note_test(ctx: Ctx, name: str, model: str, command: list[str]) -> bool:
+    """Ask a command writer for a note on a made-up chat. True when it is kept."""
+    if name not in note_writer.COMMAND_WRITERS:
+        return True
+    if ctx.dry_run:
+        ctx.say(f"would test {WRITER_LABEL[name]} with a made-up chat")
+        return True
+    ctx.say(f"Testing {WRITER_LABEL[name]} with a made-up chat. This can take two minutes.")
+    from lib.context_keeper import build_compact_input
+    body = note_writer.write(name, model, build_compact_input(NOTE_TEST_CHAT), command, runner=ctx.runner)
+    if body and "shed" in body.lower():
+        ctx.say("It wrote a note.")
+        return True
+    ctx.say("It did not write a usable note.")
+    return ctx.choose("What now?", [("drop", "Do not use it"), ("keep", "Keep it as not verified")], "drop") == "keep"
+
+
+def sec_context(ctx: Ctx) -> bool:
+    if not require_people(ctx):
+        return False
+    row = {**settings.CONTEXT_KEEPER_DEFAULTS, **(ctx.settings.get("context_keeper") or {})}
+    ctx.say("A chat that is never cleared is sent to the model again, in full, with every message.")
+    ctx.say("The context keeper saves a chat as a short note after 5 quiet minutes, then clears it.")
+    ctx.say("You can bring a saved chat back with a button. This applies to everyone set up here.")
+    if not ctx.confirm("Turn on the context keeper?", default=False):
+        ctx.settings["context_keeper"] = {**row, "enabled": False}
+        ctx.save_settings()
+        return True
+    writer, writer_model, command = _ask_writer(ctx, "Who writes the notes?", "", [])
+    if writer != "none" and not _note_test(ctx, writer, writer_model, command):
+        writer, writer_model = "none", ""
+    backup, backup_model = "none", ""
+    if writer != "none":
+        backup, backup_model, command = _ask_writer(ctx, "A second writer, if the first one fails?", writer, command)
+        if backup != "none" and not _note_test(ctx, backup, backup_model, command):
+            backup, backup_model = "none", ""
+    if writer == "none":
+        ctx.say("Notes are plain extracts. The Compress button is not shown, because it needs a writer.")
+    known = str((ctx.settings.get("brain") or {}).get("context", ""))
+    auto = apply_config.auto_budget(int(known) if known.isdigit() else None)
+    ctx.say("The budget is how much of a chat you want to send with each message. It should be under the model's")
+    ctx.say("context size and well under your provider's limit for each minute.")
+    size = int(ctx.ask("Working budget in tokens", default=str(auto), check=_budget_check))
+    side: list[str] = []
+    if "openrouter" in ((ctx.settings.get("brain") or {}).get("providers") or []):
+        ctx.say("Hermes also uses a model for chat titles, a background review and compression. They can use other")
+        ctx.say("free OpenRouter models, so they do not use up the limits of your main one.")
+        side = _split(ctx.ask("Free models for these, best first, with commas (optional)", optional=True, check=_side_models_check))
+    ctx.settings["context_keeper"] = {
+        "enabled": True, "writer": writer, "writer_model": writer_model,
+        "backup_writer": backup, "backup_model": backup_model,
+        "command": command if "command" in (writer, backup) else [],
+        "working_tokens": 0 if size == auto else size, "side_models": side,
+    }
+    ctx.save_settings()
+    ctx.say("Run the finish section to copy the plugin, then restart the Hermes gateway.")
+    return True
+
+
+def _budget_check(value: str) -> str | None:
+    if value.isdigit() and int(value) >= settings.MIN_WORKING_TOKENS:
+        return None
+    return f"Use a whole number from {settings.MIN_WORKING_TOKENS}."
+
+
+# ---------- 9. board ----------
 
 def sec_board(ctx: Ctx) -> bool:
     if not require_people(ctx):
@@ -796,7 +953,7 @@ def sec_board(ctx: Ctx) -> bool:
     return board_service.main(["install"] + (["--dry-run"] if ctx.dry_run else []), runner=ctx.runner) == 0
 
 
-# ---------- 9. schedules (times can be changed here) ----------
+# ---------- 10. schedules (times can be changed here) ----------
 
 def sec_schedules(ctx: Ctx) -> bool:
     if not require_people(ctx):
@@ -823,7 +980,7 @@ def sec_schedules(ctx: Ctx) -> bool:
     return schedules.main(["--dry-run"] if ctx.dry_run else [], runner=ctx.runner) == 0
 
 
-# ---------- 10. finish ----------
+# ---------- 11. finish ----------
 
 def sec_finish(ctx: Ctx) -> bool:
     if not require_people(ctx):
@@ -833,6 +990,12 @@ def sec_finish(ctx: Ctx) -> bool:
             ctx.say("Copying reported a problem. See the messages above.")
         if apply_config.main(["--dry-run"] if ctx.dry_run else [], runner=ctx.runner) != 0:
             ctx.say("Some Hermes settings were not applied. See the messages above.")
+        keeper = ctx.settings.get("context_keeper") or {}
+        if keeper.get("enabled") and ctx.settings.get("brain"):
+            guard = [C.venv_python(), REPO / "scripts" / "ops" / "check_free_models.py"]
+            if ctx.run([str(a) for a in guard]) != 0:
+                ctx.say("A model in the Hermes settings did not pass the model check. See the messages above.")
+                return False
     ctx.say("\nWhat is set up:")
     for name in SECTION_ORDER[:-1]:
         status = ctx.state["done"].get(name, {}).get("status", "not yet")
@@ -881,8 +1044,9 @@ SECTIONS: dict[str, Callable[[Ctx], bool]] = {
     "mail": sec_mail,
     "calendar": sec_calendar,
     "overflow": sec_overflow,
+    "context": sec_context,
     "board": sec_board,
     "schedules": sec_schedules,
     "finish": sec_finish,
 }
-SECTION_ORDER = ["check", "people", "voice", "brain", "telegram", "mail", "calendar", "overflow", "board", "schedules", "finish"]
+SECTION_ORDER = ["check", "people", "voice", "brain", "telegram", "mail", "calendar", "overflow", "context", "board", "schedules", "finish"]

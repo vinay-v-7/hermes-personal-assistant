@@ -34,6 +34,13 @@ ROUTER_ALIASES = {
 _MODEL_KEY = re.compile(r"(model|default_model|model_id)$", re.I)
 # Speech-to-text runs locally (Whisper sizes like "turbo"), never through OpenRouter.
 _NON_LLM_SECTIONS = {"stt"}
+# Names a note writer such as Claude Code, not a Hermes model. note_model_refs checks this section.
+_KEEPER_SECTION = "context_keeper"
+# Auxiliary tasks may say this instead of a provider. Both mean the main model, checked on its own.
+MAIN_MODEL_WORDS = {"auto", "main"}
+# A named provider that carries OpenRouter's own failover list (extra_body.models).
+ROUTED_PROVIDER = "openrouter-free"
+OPENROUTER_HOST = "openrouter.ai"
 
 
 class FreeModelError(ValueError):
@@ -61,8 +68,11 @@ def check_model_id(model_id: str) -> None:
 def iter_model_ids(node: Any) -> Iterable[str]:
     if isinstance(node, dict):
         for key, value in node.items():
-            if str(key) in _NON_LLM_SECTIONS:
+            if str(key) in _NON_LLM_SECTIONS or str(key) == _KEEPER_SECTION:
                 continue
+            if str(key) == "models" and isinstance(value, list):
+                # extra_body.models: what OpenRouter tries after the first model.
+                yield from (item for item in value if isinstance(item, str))
             if _MODEL_KEY.search(str(key)):
                 if isinstance(value, str):
                     yield value
@@ -81,8 +91,32 @@ def iter_model_ids(node: Any) -> Iterable[str]:
             yield from iter_model_ids(item)
 
 
+def iter_auxiliary(data: Any) -> Iterable[dict[str, Any]]:
+    """Every auxiliary task and every entry of its fallback_chain."""
+    tasks = data.get("auxiliary") if isinstance(data, dict) else None
+    for task in tasks.values() if isinstance(tasks, dict) else ():
+        if not isinstance(task, dict):
+            continue
+        yield task
+        chain = task.get("fallback_chain")
+        yield from (item for item in chain if isinstance(item, dict)) if isinstance(chain, list) else ()
+
+
+def note_model_refs(data: Any) -> Iterable[tuple[str, str]]:
+    """(main provider, model) for a note writer that uses a Hermes model of its own."""
+    section = data.get(_KEEPER_SECTION) if isinstance(data, dict) else None
+    if not isinstance(section, dict):
+        return
+    model = data.get("model")
+    provider = str(model.get("provider") or "") if isinstance(model, dict) else ""
+    for writer, key in (("writer", "writer_model"), ("backup_writer", "backup_model")):
+        if section.get(writer) == "model" and section.get(key) not in (None, "", "default"):
+            yield provider, str(section[key])
+
+
 def iter_providers(node: Any) -> Iterable[str]:
-    """Yield provider names used by model.provider, fallback_providers and providers: keys."""
+    """Yield provider names used by model.provider, fallback_providers, auxiliary tasks and
+    providers: keys."""
     if not isinstance(node, dict):
         return
     model = node.get("model")
@@ -93,6 +127,10 @@ def iter_providers(node: Any) -> Iterable[str]:
         for item in fallbacks:
             if isinstance(item, dict) and isinstance(item.get("provider"), str):
                 yield item["provider"]
+    for entry in iter_auxiliary(node):
+        name = entry.get("provider")
+        if isinstance(name, str) and name.strip() and name.strip().lower() not in MAIN_MODEL_WORDS:
+            yield name
     declared = node.get("providers")
     if isinstance(declared, dict):
         for name in declared:
@@ -117,6 +155,12 @@ def iter_model_refs(data: Any) -> Iterable[tuple[str, str]]:
                 and isinstance(item.get("model"), str)
             ):
                 yield item["provider"], item["model"]
+    main = str(model.get("provider") or "") if isinstance(model, dict) else ""
+    for entry in iter_auxiliary(data):
+        if isinstance(entry.get("model"), str):
+            name = str(entry.get("provider") or "auto").strip()
+            yield (main if name.lower() in MAIN_MODEL_WORDS else name), entry["model"]
+    yield from note_model_refs(data)
     declared = data.get("providers")
     if isinstance(declared, dict):
         for name, body in declared.items():
@@ -176,6 +220,25 @@ def check_context(data: Any) -> list[str]:
     return errors
 
 
+def check_routed_provider(data: Any) -> list[str]:
+    """openrouter-free must be declared, must point at OpenRouter over https, and must carry a
+    real list. A list stored as text would not be read, so it would not be checked either."""
+    declared = data.get("providers") if isinstance(data, dict) else None
+    body = declared.get(ROUTED_PROVIDER) if isinstance(declared, dict) else None
+    url = str(body.get("api") or body.get("base_url") or "") if isinstance(body, dict) else ""
+    try:
+        parts = urlsplit(url)
+        good = parts.scheme == "https" and parts.hostname == OPENROUTER_HOST
+    except ValueError:
+        good = False
+    errors = [] if good else [f"provider {ROUTED_PROVIDER} must point at OpenRouter"]
+    extra = body.get("extra_body") if isinstance(body, dict) else None
+    models = extra.get("models") if isinstance(extra, dict) else None
+    if models is not None and not isinstance(models, list):
+        errors.append(f"provider {ROUTED_PROVIDER}: extra_body.models must be a list")
+    return errors
+
+
 def check_config(
     data: Any,
     policy: str = FREE_ONLY,
@@ -186,7 +249,12 @@ def check_config(
     allowed = {provider_key(p) for p in providers}
     local = local_providers(data)
     errors: list[str] = []
-    for provider in iter_providers(data):
+    named = list(iter_providers(data))
+    if "openrouter" in allowed and ROUTED_PROVIDER not in allowed:
+        if any(provider_key(name) == ROUTED_PROVIDER for name in named):
+            allowed.add(ROUTED_PROVIDER)
+            errors.extend(check_routed_provider(data))
+    for provider in named:
         if provider_key(provider) not in allowed:
             errors.append(f"provider is not allowed: {provider}")
     local_ids = {
@@ -194,7 +262,7 @@ def check_config(
         for name, model_id in iter_model_refs(data)
         if provider_key(name) in local
     }
-    for model_id in iter_model_ids(data):
+    for model_id in [*iter_model_ids(data), *(ref[1] for ref in note_model_refs(data))]:
         name = (model_id or "").strip()
         if not name:
             errors.append("empty model id")

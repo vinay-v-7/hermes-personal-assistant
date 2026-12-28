@@ -28,6 +28,10 @@ MUST_DENY = [
     "cmd /c claude -p x",
     "bash -lc 'claude -p x'",
     "true && agent -p x",
+    "agy -p x",
+    "agy.exe -p x",
+    "bash -lc 'agy -p x'",
+    "/usr/local/bin/agy -p x",
 ]
 
 
@@ -66,10 +70,11 @@ def skill_submit_commands() -> list[str]:
 
 def test_deny_file_exists_with_the_known_entries():
     globs = deny_globs()
-    assert len(globs) == 25
+    assert len(globs) == 32
     assert "claude *" in globs
     assert "agent *" in globs
     assert "cursor-agent *" in globs
+    assert "agy *" in globs
     assert "*--yolo*" in globs
     assert "*claude *" not in globs
     assert "*agent *" not in globs

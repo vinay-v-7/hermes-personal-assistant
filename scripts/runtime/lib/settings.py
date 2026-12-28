@@ -13,6 +13,20 @@ from .profile import hermes_home
 SLUGS = ("person1", "person2")
 # Model names are passed as argv items, never through a shell. Never starts with "-".
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}$")
+# Who writes the saved note of a quiet chat. "model" asks Hermes; the others are commands.
+NOTE_WRITERS = ("none", "claude", "cursor", "antigravity", "command", "model")
+CONTEXT_KEEPER_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    "writer": "none",
+    "writer_model": "",
+    "backup_writer": "none",
+    "backup_model": "",
+    "command": [],
+    "working_tokens": 0,  # 0 means: worked out from the model's context size
+    "side_models": [],
+}
+MIN_WORKING_TOKENS = 16_000
+UNSAFE_FLAGS = ("--force", "--yolo", "--dangerously-skip-permissions")
 SECTIONS = ("articles", "news", "videos", "instagram", "jobs", "fellowships", "events")
 _cache: tuple[Any, dict[str, Any]] | None = None
 
@@ -28,6 +42,35 @@ def settings_path() -> Path:
 
 def _fail(field: str, why: str) -> None:
     raise SettingsError(f"assistant.toml: {field} {why}. Run python setup_assistant.py")
+
+
+def _check_context_keeper(raw: dict[str, Any]) -> None:
+    row = {**CONTEXT_KEEPER_DEFAULTS, **raw}
+    unknown = set(row) - set(CONTEXT_KEEPER_DEFAULTS)
+    if unknown:
+        _fail("context_keeper", f"has unknown keys {sorted(unknown)}")
+    if not isinstance(row["enabled"], bool):
+        _fail("context_keeper.enabled", "must be true or false")
+    for key in ("writer", "backup_writer"):
+        if row[key] not in NOTE_WRITERS:
+            _fail(f"context_keeper.{key}", f"must be one of {', '.join(NOTE_WRITERS)}")
+    for key in ("writer_model", "backup_model"):
+        if row[key] and not MODEL_RE.match(str(row[key])):
+            _fail(f"context_keeper.{key}", "is not a valid model name")
+    for key in ("command", "side_models"):
+        if not isinstance(row[key], list) or not all(isinstance(v, str) and v for v in row[key]):
+            _fail(f"context_keeper.{key}", "must be a list of text values")
+    if any(not MODEL_RE.match(v) for v in row["side_models"]):
+        _fail("context_keeper.side_models", "has a value that is not a valid model name")
+    if any(arg.split("=", 1)[0] in UNSAFE_FLAGS for arg in row["command"]):
+        _fail("context_keeper.command", "must not skip permission checks")
+    if row["writer"] != "none" and row["writer"] == row["backup_writer"]:
+        _fail("context_keeper.backup_writer", "must differ from writer")
+    if "command" in (row["writer"], row["backup_writer"]) and not row["command"]:
+        _fail("context_keeper.command", "is needed when a writer is \"command\"")
+    size = row["working_tokens"]
+    if isinstance(size, bool) or not isinstance(size, int) or (size and size < MIN_WORKING_TOKENS):
+        _fail("context_keeper.working_tokens", f"must be 0 or a whole number from {MIN_WORKING_TOKENS}")
 
 
 def check(data: dict[str, Any]) -> dict[str, Any]:
@@ -59,6 +102,7 @@ def check(data: dict[str, Any]) -> dict[str, Any]:
         value = str(over.get(key) or "")
         if value and not MODEL_RE.match(value):
             _fail(f"overflow.{key}", "is not a valid model name")
+    _check_context_keeper(data.get("context_keeper") or {})
     providers = (data.get("brain") or {}).get("providers", ["openrouter"])
     if not isinstance(providers, list) or not all(isinstance(p, str) and p.strip() for p in providers):
         _fail("brain.providers", "must be a list of provider names")
@@ -111,6 +155,24 @@ def feature(name: str) -> bool:
 
 def overflow_setting(key: str, default: str = "none") -> str:
     return str((load().get("overflow") or {}).get(key, default))
+
+
+def context_keeper() -> dict[str, Any]:
+    """The [context_keeper] table with defaults filled in. No table means off."""
+    return {**CONTEXT_KEEPER_DEFAULTS, **(load().get("context_keeper") or {})}
+
+
+def note_writers(row: dict[str, Any] | None = None) -> list[tuple[str, str]]:
+    """(writer, model) in the order they are tried. Empty when no writer is chosen."""
+    row = row or context_keeper()
+    slots = [(row["writer"], row["writer_model"]), (row["backup_writer"], row["backup_model"])]
+    return [slot for slot in slots if slot[0] != "none"]
+
+
+def brain_context() -> int | None:
+    """Context size setup recorded for the model, or None when it was not verified."""
+    value = str((load().get("brain") or {}).get("context", ""))
+    return int(value) if value.isdigit() else None
 
 
 def brain_policy() -> str:

@@ -32,6 +32,10 @@ def people() -> list[dict[str, Any]]:
     return list(settings.load()["people"])
 
 
+def keeper_on() -> bool:
+    return bool(settings.context_keeper()["enabled"])
+
+
 def profile_dir(slug: str) -> Path:
     return hermes_home() / "profiles" / slug
 
