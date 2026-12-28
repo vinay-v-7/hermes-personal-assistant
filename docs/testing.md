@@ -22,6 +22,7 @@ python -m pytest tests/unit/test_[o-z]*.py
 - The free-model guard, the deny list, the voice template, and the skill links.
 - The ops scripts and service files, with fakes for Task Scheduler, launchd and systemd.
 - The setup flow, from one person and from two, with scripted answers and fake commands. It also checks that a key never appears in output, settings or state.
+- The context keeper, with a fake gateway, a fake bot and stand-in note writers.
 - The public scan, with planted fake secrets and a clean folder.
 
 ## Manual checks on a real install
@@ -38,4 +39,6 @@ Run these on your own computer, after setup. Each one is marked as done when you
 | Digest arrives at the set time in the person's time zone | Verified on deployment |
 | Restarting the computer brings the board back | Verified on deployment |
 | A paid model is refused until the phrase is typed | Verified on deployment |
+| Context keeper: `check_context_keeper.py` passes with Hermes's own Python | Verified on deployment |
+| Context keeper: card, Done, Compress and Resume on a phone, and one note from the chosen writer | Verified on deployment |
 | Uninstall removes the services and jobs and keeps the data | Verified on deployment |

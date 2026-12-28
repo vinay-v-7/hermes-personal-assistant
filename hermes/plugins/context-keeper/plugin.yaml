@@ -1,0 +1,12 @@
+name: context-keeper
+version: "1.0.0"
+description: "Context meter, 5-minute idle parking, Done and Compress buttons and saved topics for the Telegram assistant. Notes are saved in the profile's own workspace."
+author: "hermes-personal-assistant"
+provides_hooks:
+  - pre_gateway_dispatch
+  - post_api_request
+  - post_llm_call
+  - pre_llm_call
+provides_tools:
+  - conversation_resume
+  - context_status

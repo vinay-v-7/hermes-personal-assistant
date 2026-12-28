@@ -39,6 +39,22 @@ collect_model = "claude-haiku-5-5"
 write_model = ""
 polish_model = ""
 
+# Context keeper: saves a quiet chat as a note, then clears it. Off unless setup turns it on.
+[context_keeper]
+enabled = false
+# Who writes the notes: "none", "claude", "cursor", "antigravity", "command" or "model".
+# Any writer except "none" gets the text of the chat, which can include mail text.
+writer = "none"
+writer_model = ""
+backup_writer = "none"
+backup_model = ""
+# For "command": the program and its arguments, one per item. {input_file} and {model} are filled in.
+command = []
+# Tokens sent with each message before the chat counts as full. 0 works it out from the model.
+working_tokens = 0
+# Free OpenRouter models for titles, the background review and compression. Empty changes nothing.
+side_models = []
+
 # Brain guard. free_only: model IDs end in :free or run on a local endpoint.
 [brain]
 policy = "free_only"

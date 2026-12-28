@@ -35,6 +35,8 @@ python ../scripts/tasks.py find --text "bank"
 
 `when.py now` gives today, this week, and the next 14 days with their weekdays. `when.py resolve` turns the person's words into exact dates. `tasks.py now` still works and prints the same as `when.py now`.
 
+For a request to show pending or current tasks, run `python ../scripts/tasks.py list --open` and use only the returned rows. `--open` means not marked done, not "due in the future", so include overdue open tasks too. Count the returned rows for any total. Before calling any task overdue or upcoming, run `python ../scripts/when.py now` in the same turn and compare its date to the task's `due` or `at`. Never infer overdue status from chat timestamps, saved conversation context, or the host's remembered date. Use each row's `due_described` or `at_described` verbatim when naming dates.
+
 ## Times and scope
 
 1. Run `when.py resolve --text "<the person's words>"`. Use its `date` and `at` values exactly. Do not adjust them.

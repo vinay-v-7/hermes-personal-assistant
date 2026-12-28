@@ -182,6 +182,102 @@ def test_stt_prompt_has_no_colons():
     assert ":" not in apply_config.stt_prompt({"name": "Al:ex", "interests": ["ai: tools"]})
 
 
+# ---------- context keeper ----------
+
+def turn_on_keeper(tmp_path, body: str = "", brain: str = "") -> None:
+    path = tmp_path / "assistant.toml"
+    path.write_text(path.read_text(encoding="utf-8") + f"\n[context_keeper]\nenabled = true\n{body}\n{brain}", encoding="utf-8")
+
+
+def keeper_values(commands, slug="person1") -> dict[str, str]:
+    return {argv[-2]: argv[-1] for who, argv in commands if who == slug and "set" in argv}
+
+
+def test_context_keeper_is_off_by_default(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    sync.main([])
+    assert not (common.profile_dir("person1") / "plugins").exists()
+    commands = apply_config.build_commands("hermes-fake")
+    assert not [argv for _, argv in commands if "plugins" in argv]
+    new_keys = ("context_keeper", "compression", "hooks", "plugins", "auxiliary", "providers")
+    assert not [key for key in keeper_values(commands) if key.startswith(new_keys)]
+
+
+def test_sync_copies_the_plugin_when_on_and_leaves_other_plugins(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    turn_on_keeper(tmp_path)
+    other = common.profile_dir("person1") / "plugins" / "someone-elses" / "plugin.yaml"
+    other.parent.mkdir(parents=True)
+    other.write_text("name: someone-elses\n", encoding="utf-8")
+    sync.main(["--dry-run"])
+    assert not (common.profile_dir("person1") / "plugins" / "context-keeper").exists()
+    sync.main([])
+    for slug in ("person1", "person2"):
+        folder = common.profile_dir(slug) / "plugins" / "context-keeper"
+        assert {p.name for p in folder.iterdir()} == {"plugin.yaml", "__init__.py", "keeper.py"}
+    assert other.is_file()
+
+
+def test_apply_config_enables_the_plugin_without_replacing_the_list(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    turn_on_keeper(tmp_path, 'writer = "claude"\nwriter_model = "claude-haiku-5-5"')
+    commands = apply_config.build_commands("hermes-fake")
+    assert ("person1", ["hermes-fake", "-p", "person1", "plugins", "enable", "context-keeper"]) in commands
+    values = keeper_values(commands)
+    assert "plugins.enabled" not in values
+    assert values["context_keeper.writer"] == "claude" and values["context_keeper.backup_model"] == "default"
+    assert values["context_keeper.budgets.default.working"] == "128000"
+    assert values["compression.threshold_tokens"] == "160000"
+    assert values["compression.proactive_prune_tokens"] == "64000"
+    assert values["hooks.output_spill.max_chars"] == "24000"
+    assert not [key for key in values if key.startswith(("auxiliary.", "providers.", "plugins."))]
+    assert all(value for value in values.values()), "an empty value may be refused by config set"
+
+
+def test_budget_follows_a_small_model_and_the_persons_own_number(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    turn_on_keeper(tmp_path, brain='[brain]\ncontext = "65536"\n')
+    assert keeper_values(apply_config.build_commands("h"))["context_keeper.budgets.default.working"] == "49152"
+    path = tmp_path / "assistant.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("enabled = true", "enabled = true\nworking_tokens = 30000"), encoding="utf-8")
+    monkeypatch.setattr(common.settings, "_cache", None)  # two writes can share one file time
+    assert keeper_values(apply_config.build_commands("h"))["context_keeper.budgets.default.working"] == "30000"
+
+
+def test_a_typed_model_gets_a_grant_for_that_model_only(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    turn_on_keeper(tmp_path, 'writer = "model"\nwriter_model = "vendor/small:free"')
+    values = keeper_values(apply_config.build_commands("h"))
+    assert values["plugins.entries.context-keeper.llm.allow_model_override"] == "true"
+    assert json.loads(values["plugins.entries.context-keeper.llm.allowed_models"]) == ["vendor/small:free"]
+
+
+def test_side_models_pass_the_free_only_check(tmp_path, monkeypatch):
+    from lib.free_models import check_config
+
+    make_home(tmp_path, monkeypatch)
+    turn_on_keeper(tmp_path, 'side_models = ["a/one:free", "b/two:free"]')
+    config: dict = {}
+    for key, value in keeper_values(apply_config.build_commands("h")).items():
+        if not key.startswith(("auxiliary.", "providers.")):
+            continue
+        node = config
+        *path, last = key.split(".")
+        for part in path:
+            node = node.setdefault(part, {})
+        node[last] = json.loads(value) if value[0] == "[" else value
+    assert config["auxiliary"]["compression"]["fallback_chain"] == [{"provider": "openrouter", "model": "b/two:free"}]
+    assert config["providers"]["openrouter-free"]["extra_body"]["models"] == ["b/two:free"]
+    assert check_config(config) == []
+
+
+def test_turning_the_keeper_off_disables_an_installed_plugin(tmp_path, monkeypatch):
+    make_home(tmp_path, monkeypatch)
+    (common.profile_dir("person1") / "plugins" / "context-keeper").mkdir(parents=True)
+    commands = [argv for _, argv in apply_config.build_commands("h") if "plugins" in argv]
+    assert commands == [["h", "-p", "person1", "plugins", "disable", "context-keeper"]]
+
+
 # ---------- schedules ----------
 
 def test_schedules_one_person_creates_all_seven(tmp_path, monkeypatch):

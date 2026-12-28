@@ -14,6 +14,7 @@ from typing import Any
 from datetime import datetime
 from pathlib import Path
 
+from lib import note_writer, settings
 from lib.clock import now_local
 from lib.cron_reminder import queue_reminder, schedule_reminder_cron
 from lib.docdesk_core import (
@@ -43,6 +44,7 @@ from lib.overflow_core import (
     WRITING_KINDS,
     OverflowError,
     assert_workspace,
+    brief_job,
     claude_argv,
     cursor_argv,
     guard_args,
@@ -1013,6 +1015,38 @@ def cmd_submit(profile: str, args: argparse.Namespace) -> dict:
     }
 
 
+def compact_input_path(profile_dir: Path, raw: str) -> Path:
+    """Only files inside this profile's conversations folder can be compacted."""
+    root = (workspace_dir(profile_dir) / "conversations").resolve()
+    path = Path(raw).resolve()
+    if not path.is_relative_to(root):
+        die("compact input must be inside workspace/conversations")
+    if not path.is_file():
+        die("compact input not found")
+    return path
+
+
+def cmd_compact(profile_dir: Path, args: argparse.Namespace) -> dict:
+    """One attempt at a saved note, by one writer the person chose in setup. The context keeper
+    calls this without being asked. Input is JSON: writer, title, messages, previous, max_tokens.
+    The title travels in the file, never on the command line."""
+    from lib import context_keeper as ck
+
+    payload = json.loads(compact_input_path(profile_dir, args.input_file).read_text(encoding="utf-8"))
+    row = settings.context_keeper()
+    name = str(payload.get("writer") or "")
+    chosen = dict(reversed(settings.note_writers(row)))
+    if not row["enabled"] or name not in chosen or name not in note_writer.COMMAND_WRITERS:
+        die("that note writer is not turned on in settings")
+    prompt = ck.build_compact_input(payload.get("messages") or [], payload.get("previous") or None)
+    body = note_writer.write(name, chosen[name], prompt, row["command"])
+    if not body:
+        return {"ok": False, "via": name}
+    capsule = ck.build_capsule(str(payload.get("title") or "Untitled chat"), body,
+                               int(payload.get("max_tokens") or ck.DEFAULT_PARKED_CAPSULE_TOKENS), now_local())
+    return {"ok": True, "via": name, "capsule": capsule}
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(argv if argv is not None else sys.argv[1:])
     try:
@@ -1033,8 +1067,12 @@ def main(argv: list[str] | None = None) -> int:
 
     status = sub.add_parser("status")
     status.add_argument("--job")
+    status.add_argument("--brief", action="store_true", help="leave out prompts")
 
     sub.add_parser("worker")
+
+    compact = sub.add_parser("compact")
+    compact.add_argument("--input-file", required=True)
 
     args = parser.parse_args(raw)
     profile_dir = resolve_profile_dir(Path(__file__))
@@ -1043,11 +1081,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "submit":
         print(json.dumps(cmd_submit(profile, args), indent=2))
         return 0
+    if args.cmd == "compact":
+        # ASCII output: a Windows pipe cannot always encode emoji from the chat.
+        print(json.dumps(cmd_compact(profile_dir, args)))
+        return 0
     if args.cmd == "status":
+        shape = brief_job if args.brief else dict
         if args.job:
-            print(json.dumps(read_job(profile, args.job), indent=2))
+            print(json.dumps(shape(read_job(profile, args.job)), indent=2))
         else:
-            print(json.dumps({"profile": profile, "jobs": list_jobs(profile)}, indent=2))
+            jobs = [shape(job) for job in list_jobs(profile)]
+            print(json.dumps({"profile": profile, "jobs": jobs}, indent=2))
         return 0
 
     timeout = int(os.environ.get("OVERFLOW_TIMEOUT_SEC", DEFAULT_TIMEOUT_SEC))

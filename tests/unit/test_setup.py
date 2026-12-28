@@ -325,6 +325,135 @@ def test_overflow_model_that_fails_the_test_falls_back_to_default(home):
     assert saved["collect_model"] == ""
 
 
+# ---------- context keeper ----------
+
+class NoteRunner(FakeHermes):
+    """Answers a note test. Everything else is the usual fake."""
+
+    def __init__(self, note="Goal: plan a garden shed"):
+        super().__init__()
+        self.note = note
+
+    def __call__(self, argv, **kwargs):
+        if "cwd" in kwargs:
+            self.calls.append([str(a) for a in argv])
+            return SimpleNamespace(returncode=0, stdout=self.note, stderr="")
+        return super().__call__(argv, **kwargs)
+
+
+def run_context(home, answers, runner=None, brain=None, dry=False, programs=("claude",)):
+    setup_one_person(home)
+    H.which = lambda name: f"/usr/bin/{name}" if name in programs else None  # the home fixture restores it
+    ctx, script, lines = make_ctx(answers, runner=runner or NoteRunner(), dry=dry)
+    ctx.settings = store.load_settings()
+    if brain:
+        ctx.settings["brain"] = brain
+    done = S.sec_context(ctx)
+    script.done()
+    return done, ctx.settings.get("context_keeper"), "\n".join(lines), ctx
+
+
+@pytest.fixture()
+def note_tools(monkeypatch):
+    from lib import note_writer
+    monkeypatch.setenv("OVERFLOW_CLAUDE_BIN", "claude")
+    monkeypatch.setenv("OVERFLOW_CURSOR_BIN", "agent")
+    monkeypatch.setenv("NOTE_ANTIGRAVITY_BIN", "agy")
+    monkeypatch.setattr(note_writer.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+
+OTHER_BRAIN = {"policy": "allow_paid", "providers": ["anthropic"], "context": "200000"}
+
+
+def test_context_says_no_by_default(home):
+    done, saved, _, _ = run_context(home, [("Turn on the context keeper", "")])
+    assert done and saved["enabled"] is False
+
+
+def test_context_claude_with_consent_model_and_test(home, note_tools):
+    runner = NoteRunner()
+    done, saved, text, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "2"), ("Allow this", "y"), ("Model for saved notes", "1"),
+        ("A second writer", ""), ("Working budget", ""), ("Free models for these", ""),
+    ], runner)
+    assert done and saved["enabled"] and saved["writer"] == "claude"
+    assert saved["writer_model"] == "claude-haiku-5-5" and saved["working_tokens"] == 0
+    assert "can include mail" in text and "without asking you" in text
+    assert any("--safe-mode" in call for call in runner.calls)
+    assert tomllib.loads(settings_file().read_text(encoding="utf-8"))["context_keeper"] == saved
+
+
+def test_context_consent_defaults_to_no_and_sends_nothing(home, note_tools):
+    runner = NoteRunner()
+    _, saved, text, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "2"), ("Allow this", ""), ("Working budget", "50000"),
+    ], runner, brain=OTHER_BRAIN)
+    assert saved["enabled"] and saved["writer"] == "none" and saved["working_tokens"] == 50000
+    assert "Compress button is not shown" in text and not runner.calls
+
+
+def test_context_antigravity_needs_a_second_yes(home, note_tools):
+    _, saved, text, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "4"), ("Allow this", "y"), ("Use it anyway", ""),
+        ("Working budget", ""),
+    ], brain=OTHER_BRAIN, programs=("agy",))
+    assert saved["writer"] == "none" and "cannot switch off" in text
+
+
+def test_context_another_tool_with_a_typed_model_and_a_backup(home, note_tools):
+    runner = NoteRunner()
+    _, saved, _, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "5"), ("Allow this", "y"), ("Use it anyway", "y"),
+        ("Program name", "sometool"), ("Arguments", '--model {model} --prompt "Read {input_file}"'),
+        ("Model for saved notes", "3"), ("Model name for saved notes", "m-1"),
+        ("A second writer", "2"), ("Allow this", "y"), ("Model for saved notes", "2"), ("Working budget", ""),
+    ], runner, brain=OTHER_BRAIN, programs=("sometool", "claude"))
+    assert saved["command"] == ["sometool", "--model", "{model}", "--prompt", "Read {input_file}"]
+    assert (saved["writer"], saved["writer_model"], saved["backup_writer"]) == ("command", "m-1", "claude")
+    assert runner.calls[0][:3] == ["/usr/bin/sometool", "--model", "m-1"]
+
+
+def test_context_model_through_hermes_follows_the_free_only_rule(home, note_tools):
+    _, saved, text, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "6"), ("Allow this", "y"), ("Which model writes", "2"),
+        ("Model ID for notes", "vendor/paid"), ("Model ID for notes", "vendor/small:free"),
+        ("A second writer", ""), ("Working budget", ""), ("Free models for these", "a/one, b/two:free"),
+        ("Free models for these", "a/one:free, b/two:free"),
+    ])
+    assert saved["writer"] == "model" and saved["writer_model"] == "vendor/small:free"
+    assert saved["side_models"] == ["a/one:free", "b/two:free"]
+    assert "Check: a/one" in text
+
+
+def test_context_writer_that_fails_its_test_is_dropped(home, note_tools):
+    _, saved, _, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "2"), ("Allow this", "y"), ("Model for saved notes", "1"),
+        ("What now", ""), ("Working budget", ""),
+    ], NoteRunner(note="error 401"), brain=OTHER_BRAIN)
+    assert saved["enabled"] and saved["writer"] == "none"
+
+
+def test_context_missing_program_is_not_used(home, note_tools):
+    _, saved, text, _ = run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "3"), ("Allow this", "y"), ("Working budget", ""),
+    ], brain=OTHER_BRAIN)
+    assert saved["writer"] == "none" and "not found on this computer" in text
+
+
+def test_context_dry_run_starts_nothing_and_writes_nothing(home, note_tools):
+    runner = NoteRunner()
+    run_context(home, [
+        ("Turn on", "y"), ("Who writes the notes", "2"), ("Allow this", "y"), ("Model for saved notes", "1"),
+        ("A second writer", ""), ("Working budget", ""),
+    ], runner, brain=OTHER_BRAIN, dry=True)
+    assert not runner.calls
+    assert "context_keeper" not in settings_file().read_text(encoding="utf-8")
+
+
+def test_typed_arguments_refuse_unsafe_flags():
+    assert S._args_check("--yolo") and S._args_check('"open') and S._args_check("-p {input_file}") is None
+
+
 # ---------- board, schedules, finish, state ----------
 
 def test_board_without_tailscale_stops_with_a_message(home, monkeypatch):

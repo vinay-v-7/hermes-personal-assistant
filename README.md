@@ -11,6 +11,7 @@ Screenshots: to come (see "Images" at the end).
 - Mail: reads your inbox over IMAP and saves drafts to your Drafts folder.
 - Calendar: reads and adds events through Google Calendar, if you connect it.
 - Long research and writing, handed to Claude Code or Cursor, with an editing pass.
+- Optional: a quiet chat is saved as a short note and cleared, and you can bring it back. See [docs/context-management.md](docs/context-management.md).
 
 ## What it never does
 - It never sends mail or posts anywhere. Drafts go to your Drafts folder, and you send them.
@@ -60,6 +61,7 @@ The setup asks one question at a time, saves after each section, and can be run 
 | Hermes gateway start | Verified on deployment | Not started by setup |
 | `tailscale serve` publishing | Verified on deployment | Not run by the tests |
 | Claude Code and Cursor helpers | Verified on deployment | Command names and flags are not checked by the tests |
+| Context keeper (off by default) | Works with fakes | Unit tests with a fake gateway and bot. Card, buttons and note writers: Verified on deployment |
 | Model context size check | Verified on deployment | Recorded as "not verified" by setup |
 | Skill install script | Works with fakes | Unit tests with a fake network. Verified on deployment |
 | Hermes Agent versions | Built on v0.22.5 | Flags checked against the v1.0.8 source. Verified on deployment on v1.0.8 |
@@ -71,6 +73,7 @@ The setup asks one question at a time, saves after each section, and can be run 
 - What you type to the bot, and any mail text it reads for you, goes to the model provider you chose. Free services may keep or train on it. Read their terms first.
 - The default is free models only. A paid model is charged by its provider, and needs a typed confirmation during setup.
 - Claude Code and Cursor count against your own plan.
+- If you turn on the context keeper with a note writer, chat text goes to that writer without asking each time. Setup asks for consent first.
 - Keys stay in each person's `.env` file on this computer.
 - Mail goes through Gmail over IMAP. Calendar goes through Google. The board travels only within your tailnet.
 

@@ -1,4 +1,4 @@
-"""Copy skills, runtime code and per-person files into each Hermes profile.
+"""Copy skills, plugins, runtime code and per-person files into each Hermes profile.
 
 Copy only. Never touches .env, memory, cron or config.yaml.
 Usage: python scripts/ops/sync.py [--dry-run]
@@ -47,6 +47,21 @@ def copy_skills(profile: Path, count: int, dry: bool) -> None:
                 md.write_text(rewrite_python(md.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
 
         _act(dry, f"copy skill {skill.name}", install)
+
+
+def copy_plugins(profile: Path, dry: bool) -> None:
+    """The context keeper is the only plugin. It is copied only when it is turned on in settings."""
+    if not C.keeper_on():
+        return
+    for plugin in sorted(p for p in (C.REPO / "hermes" / "plugins").iterdir() if p.is_dir()):
+        target = profile / "plugins" / plugin.name
+
+        def install(plugin=plugin, target=target):
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.copytree(plugin, target, ignore=IGNORE)
+
+        _act(dry, f"copy plugin {plugin.name}", install)
 
 
 def copy_runtime(dest: Path, dry: bool) -> None:
@@ -98,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         profile = C.profile_dir(slug)
         print(f"== {slug}")
         copy_skills(profile, len(people), dry)
+        copy_plugins(profile, dry)
         copy_runtime(profile / "scripts", dry)
         copy_runtime(profile / "workspace" / "scripts", dry)
         if not dry:
