@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lib.board_server import create_server
-from lib.clock import now_local
+from lib.clock import now_local, use_person
 
 
 def _start(profile_dir):
@@ -237,14 +237,22 @@ def test_brief_isolation_across_profiles(tmp_path, monkeypatch):
             f"TELEGRAM_BOT_TOKEN={token}\nTELEGRAM_ALLOWED_USERS={uid}\n",
             encoding="utf-8",
         )
-    today = now_local().date().isoformat()
+    # Each brief carries its own person's date. The two dates differ for some hours every day.
+    today = {}
+    for slug in ("person1", "person2"):
+        with use_person(slug):
+            today[slug] = now_local().date().isoformat()
     (p1 / "workspace" / "digest" / "brief.json").write_text(
-        json.dumps({"date": today, "greeting": "Alex", "sections": [{"key": "jobs"}]}),
+        json.dumps({"date": today["person1"], "greeting": "Alex", "sections": [{"key": "jobs"}]}),
         encoding="utf-8",
     )
     (p2 / "workspace" / "digest" / "brief.json").write_text(
         json.dumps(
-            {"date": today, "greeting": "Sam", "sections": [{"key": "events"}]}
+            {
+                "date": today["person2"],
+                "greeting": "Sam",
+                "sections": [{"key": "events"}],
+            }
         ),
         encoding="utf-8",
     )
