@@ -65,7 +65,7 @@ The setup asks one question at a time, saves after each section, and can be run 
 | Model context size check | Verified on deployment | Recorded as "not verified" by setup |
 | Skill install script | Works with fakes | Unit tests with a fake network. Verified on deployment |
 | Hermes Agent versions | Built on v0.22.5 | Flags checked against the v1.0.8 source. Verified on deployment on v1.0.8 |
-| Continuous integration | Set up, first run pending | Workflow on Windows, macOS and Linux with Python 3.11 to 3.13 |
+| Continuous integration | Running | Windows and Linux with Python 3.11 to 3.13, macOS with Python 3.13 |
 
 "Verified on deployment" means the check needs a real install, with real accounts and services. The automatic tests use fakes for those, so they cannot prove them.
 
